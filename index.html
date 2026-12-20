@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Local Chrome AI (Gemini Nano)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Custom subtle scrollbars for dark mode */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.2);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.35);
+    }
+    /* Smooth pulsing cursor for streaming text */
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0; }
+    }
+    .streaming-cursor::after {
+      content: '▋';
+      display: inline-block;
+      margin-left: 2px;
+      color: #818cf8;
+      animation: blink 0.8s infinite;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased h-screen flex flex-col overflow-hidden selection:bg-indigo-500/30 selection:text-indigo-200">
+
+  <!-- ==================== HEADER ==================== -->
+  <header class="shrink-0 border-b border-slate-800/80 bg-slate-900/80 backdrop-blur-md z-20">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Brand / Title -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 flex items-center justify-center shadow-lg shadow-indigo-500/20 shrink-0">
+          <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+        </div>
+        <div class="truncate">
+          <h1 class="text-sm sm:text-base font-semibold text-white tracking-tight truncate">
+            Local Chrome AI <span class="text-slate-400 font-normal">(Gemini Nano)</span>
+          </h1>
+          <p class="text-[11px] text-slate-400 hidden sm:block truncate">
+            On-device Prompt API · Private &amp; Offline-Capable
+          </p>
+        </div>
+      </div>
+
+      <!-- Status Badge & Settings Toggle -->
+      <div class="flex items-center gap-2 shrink-0">
+        <div id="status-badge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700/80 transition-colors">
+          <span id="status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          <span id="status-text">Checking...</span>
+        </div>
+
+        <button id="toggle-settings-btn" type="button" title="Settings"
+          class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/60 text-slate-300 hover:text-white transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500/50">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Collapsible Settings Panel -->
+    <div id="settings-panel" class="hidden border-t border-slate-800/80 bg-slate-900/95">
+      <div class="max-w-4xl mx-auto px-4 sm:px-6 py-4 space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <!-- System Prompt -->
+          <div class="md:col-span-2 space-y-1.5">
+            <label for="system-prompt-input" class="block text-xs font-medium text-slate-300">
+              System Prompt
+            </label>
+            <textarea id="system-prompt-input" rows="2"
+              class="w-full rounded-xl bg-slate-950 border border-slate-700/80 px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500/50 resize-none"
+              placeholder="You are a helpful, concise local AI assistant.">You are a helpful, concise local AI assistant running directly on the user's device via Chrome's Gemini Nano.</textarea>
+          </div>
+
+          <!-- Temperature & Reset -->
+          <div class="flex flex-col justify-between gap-3">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <label for="temperature-input" class="font-medium text-slate-300">Temperature</label>
+                <span id="temperature-value" class="font-mono text-indigo-400">0.7</span>
+              </div>
+              <input id="temperature-input" type="range" min="0" max="2" step="0.1" value="0.7"
+                class="w-full accent-indigo-500 cursor-pointer h-1.5 bg-slate-800 rounded-lg" />
+              <div class="flex justify-between text-[10px] text-slate-500">
+                <span>Precise (0.0)</span>
+                <span>Creative (2.0)</span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button id="apply-settings-btn" type="button"
+                class="flex-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium transition-colors">
+                Apply &amp; Recreate
+              </button>
+              <button id="reset-session-btn" type="button"
+                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 hover:text-rose-300 border border-slate-700/80 text-slate-300 text-xs font-medium transition-colors">
+                Reset Chat
+              </button>
+            </div>
+          </div>
+        </div>
+        <p class="text-[11px] text-slate-500">
+          Note: Changing the system prompt or temperature destroys the active session and starts a fresh one on the next send or when clicking <span class="text-slate-300">Apply &amp; Recreate</span>.
+        </p>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== NOTIFICATION TOAST ==================== -->
+  <div id="toast-container" class="fixed top-20 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-xs w-full"></div>
+
+  <!-- ==================== MAIN CHAT AREA ==================== -->
+  <main id="chat-container" class="flex-1 overflow-y-auto px-4 sm:px-6 py-6">
+    <div class="max-w-4xl mx-auto space-y-6">
+
+      <!-- Setup / Status Banner Card (Shown dynamically when needed) -->
+      <section id="model-banner" class="hidden rounded-2xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6 shadow-xl">
+        <!-- Populated dynamically via JS -->
+      </section>
+
+      <!-- Welcome / Quick Suggestions Card -->
+      <section id="welcome-card" class="rounded-2xl border border-slate-800/80 bg-gradient-to-b from-slate-900/80 to-slate-900/40 p-5 sm:p-6 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base sm:text-lg font-semibold text-white">Chat privately on your own hardware</h2>
+            <p class="text-xs sm:text-sm text-slate-400 mt-1">
+              Prompts are processed locally inside Chrome using <code class="font-mono text-indigo-300 bg-indigo-500/10 px-1.5 py-0.5 rounded">LanguageModel</code> — no server calls required.
+            </p>
+          </div>
+          <div id="gpu-info-pill" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-[11px] text-slate-300 shrink-0 max-w-full truncate">
+            <svg class="w-3.5 h-3.5 text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
+            </svg>
+            <span id="gpu-info-text" class="truncate">Detecting renderer info...</span>
+          </div>
+        </div>
+
+        <!-- Prompt Suggestion Chips -->
+        <div class="pt-1">
+          <p class="text-[11px] uppercase tracking-wider font-semibold text-slate-500 mb-2">Quick Test Prompts</p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" data-prompt="Explain what a GPU does in one sentence."
+              class="suggestion-chip px-3 py-1.5 rounded-full text-xs bg-slate-800/90 hover:bg-indigo-600/20 hover:text-indigo-200 hover:border-indigo-500/40 border border-slate-700/80 text-slate-300 transition-all">
+              Explain what a GPU does in one sentence
+            </button>
+            <button type="button" data-prompt="Write a haiku about coding late at night."
+              class="suggestion-chip px-3 py-1.5 rounded-full text-xs bg-slate-800/90 hover:bg-indigo-600/20 hover:text-indigo-200 hover:border-indigo-500/40 border border-slate-700/80 text-slate-300 transition-all">
+              Write a haiku about coding
+            </button>
+            <button type="button" data-prompt="List 3 practical JavaScript performance tips with short code examples."
+              class="suggestion-chip px-3 py-1.5 rounded-full text-xs bg-slate-800/90 hover:bg-indigo-600/20 hover:text-indigo-200 hover:border-indigo-500/40 border border-slate-700/80 text-slate-300 transition-all">
+              List 3 JavaScript tips
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Messages List -->
+      <div id="messages-list" class="space-y-4"></div>
+    </div>
+  </main>
+
+  <!-- ==================== COMPOSER FOOTER ==================== -->
+  <footer class="shrink-0 border-t border-slate-800/80 bg-slate-900/80 backdrop-blur-md">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 py-3 sm:py-4">
+      <form id="chat-form" class="flex items-end gap-2 sm:gap-3">
+        <div class="flex-1 relative">
+          <textarea id="prompt-input" rows="1" placeholder="Message Gemini Nano..."
+            class="w-full max-h-40 rounded-2xl bg-slate-950 border border-slate-700/80 px-4 py-3 pr-12 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500/50 resize-none leading-relaxed disabled:opacity-50"
+            autocomplete="off"></textarea>
+        </div>
+
+        <button id="send-btn" type="submit"
+          class="shrink-0 h-11 px-4 sm:px-5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-medium inline-flex items-center gap-2 shadow-lg shadow-indigo-500/20 transition-all">
+          <span class="hidden sm:inline">Send</span>
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M12 5l7 7-7 7" />
+          </svg>
+        </button>
+      </form>
+      <div class="mt-2 flex items-center justify-between text-[11px] text-slate-500 px-1">
+        <span>Press <kbd class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono text-[10px]">Enter</kbd> to send, <kbd class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono text-[10px]">Shift+Enter</kbd> for new line</span>
+        <span id="session-indicator" class="font-mono">Session: idle</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ==================== APPLICATION LOGIC ==================== -->
+  <script>
+    /**
+     * Local Chrome AI Chat (Gemini Nano)
+     * Uses Chrome's built-in Prompt API (`LanguageModel`).
+     */
+    const state = {
+      status: 'checking', // 'checking' | 'available' | 'downloadable' | 'downloading' | 'unavailable' | 'unsupported'
+      session: null,
+      isGenerating: false,
+      downloadProgress: 0,
+      messages: [],
+      systemPrompt: 'You are a helpful, concise local AI assistant running directly on the user\'s device via Chrome\'s Gemini Nano.',
+      temperature: 0.7,
+    };
+
+    // DOM Elements
+    const statusBadge = document.getElementById('status-badge');
+    const statusDot = document.getElementById('status-dot');
+    const statusText = document.getElementById('status-text');
+    const modelBanner = document.getElementById('model-banner');
+    const messagesList = document.getElementById('messages-list');
+    const chatContainer = document.getElementById('chat-container');
+    const chatForm = document.getElementById('chat-form');
+    const promptInput = document.getElementById('prompt-input');
+    const sendBtn = document.getElementById('send-btn');
+    const sessionIndicator = document.getElementById('session-indicator');
+    const toggleSettingsBtn = document.getElementById('toggle-settings-btn');
+    const settingsPanel = document.getElementById('settings-panel');
+    const systemPromptInput = document.getElementById('system-prompt-input');
+    const temperatureInput = document.getElementById('temperature-input');
+    const temperatureValue = document.getElementById('temperature-value');
+    const applySettingsBtn = document.getElementById('apply-settings-btn');
+    const resetSessionBtn = document.getElementById('reset-session-btn');
+    const gpuInfoText = document.getElementById('gpu-info-text');
+    const toastContainer = document.getElementById('toast-container');
+
+    /**
+     * Display a lightweight toast notification instead of alert()
+     */
+    function showToast(message, type = 'info') {
+      const colors = {
+        info: 'bg-slate-800 border-slate-700 text-slate-100',
+        success: 'bg-emerald-950/90 border-emerald-700/70 text-emerald-200',
+        error: 'bg-rose-950/90 border-rose-700/70 text-rose-200',
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto px-3.5 py-2.5 rounded-xl border shadow-xl text-xs font-medium transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      toastContainer.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-6px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    /**
+     * Update the header status badge
+     */
+    function updateStatusUI(status, labelOverride = null) {
+      state.status = status;
+      const styles = {
+        checking:     { dot: 'bg-amber-400 animate-pulse', text: 'Checking...' },
+        available:    { dot: 'bg-emerald-400',             text: 'Available' },
+        downloadable: { dot: 'bg-sky-400',                 text: 'Downloadable' },
+        downloading:  { dot: 'bg-indigo-400 animate-ping', text: 'Downloading...' },
+        unavailable:  { dot: 'bg-orange-400',              text: 'Unavailable' },
+        unsupported:  { dot: 'bg-rose-500',                text: 'Unsupported' },
+      };
+      const cfg = styles[status] || styles.unsupported;
+      statusDot.className = `w-2 h-2 rounded-full ${cfg.dot}`;
+      statusText.textContent = labelOverride || cfg.text;
+    }
+
+    /**
+     * Best-effort WebGL GPU renderer info (helpful since users often ask about GPU)
+     */
+    function detectGPUInfo() {
+      try {
+        const canvas = document.createElement('canvas');
+        const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+        if (!gl) {
+          gpuInfoText.textContent = 'WebGL unavailable';
+          return;
+        }
+        const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
+        if (debugInfo) {
+          const renderer = gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL);
+          gpuInfoText.textContent = renderer || 'GPU renderer hidden';
+          gpuInfoText.title = renderer || '';
+        } else {
+          gpuInfoText.textContent = 'WebGL active (renderer masked)';
+        }
+      } catch (e) {
+        gpuInfoText.textContent = 'GPU info unavailable';
+      }
+    }
+
+    /**
+     * Render the status/setup banner when model needs download or is unavailable/unsupported
+     */
+    function renderBanner() {
+      if (state.status === 'available' && state.session) {
+        modelBanner.classList.add('hidden');
+        return;
+      }
+
+      if (state.status === 'available' && !state.session) {
+        modelBanner.classList.remove('hidden');
+        modelBanner.innerHTML = `
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="space-y-1">
+              <h3 class="text-sm font-semibold text-emerald-300 flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                Gemini Nano is ready on this device
+              </h3>
+              <p class="text-xs text-slate-400">Click the button to initialize a local session (or just send a message below).</p>
+            </div>
+            <button id="banner-load-btn" type="button"
+              class="shrink-0 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium shadow-lg shadow-emerald-600/20 transition-all">
+              Initialize Session
+            </button>
+          </div>
+        `;
+        document.getElementById('banner-load-btn')?.addEventListener('click', () => loadModelSession());
+        return;
+      }
+
+      if (state.status === 'downloadable') {
+        modelBanner.classList.remove('hidden');
+        modelBanner.innerHTML = `
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="space-y-1">
+              <h3 class="text-sm font-semibold text-sky-300">Gemini Nano is ready to download</h3>
+              <p class="text-xs text-slate-400">
+                Chrome requires a user gesture to download the on-device model. Click below to start downloading with live progress.
+              </p>
+            </div>
+            <button id="banner-load-btn" type="button"
+              class="shrink-0 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium shadow-lg shadow-sky-600/20 transition-all">
+              Load / Download Model
+            </button>
+          </div>
+        `;
+        document.getElementById('banner-load-btn')?.addEventListener('click', () => loadModelSession());
+        return;
+      }
+
+      if (state.status === 'downloading') {
+        modelBanner.classList.remove('hidden');
+        const pct = Math.round(state.downloadProgress * 100);
+        modelBanner.innerHTML = `
+          <div class="space-y-3">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-medium text-indigo-300 flex items-center gap-2">
+                <svg class="w-4 h-4 animate-spin text-indigo-400" fill="none" viewBox="0 0 24 24">
+                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                </svg>
+                Downloading Gemini Nano model to your browser...
+              </span>
+              <span id="download-pct-label" class="font-mono text-indigo-300">${pct}%</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+              <div id="download-progress-bar" class="h-full bg-gradient-to-r from-indigo-500 to-violet-500 transition-all duration-200" style="width: ${pct}%"></div>
+            </div>
+            <p class="text-[11px] text-slate-500">Keep this tab open while Chrome finishes downloading and verifying the model.</p>
+          </div>
+        `;
+        return;
+      }
+
+      // Unsupported or Unavailable Setup Guide Card
+      const isUnsupported = state.status === 'unsupported';
+      modelBanner.classList.remove('hidden');
+      modelBanner.innerHTML = `
+        <div class="space-y-4">
+          <div class="flex items-start justify-between gap-3">
+            <div class="space-y-1">
+              <h3 class="text-sm sm:text-base font-semibold ${isUnsupported ? 'text-rose-300' : 'text-orange-300'}">
+                ${isUnsupported ? 'Prompt API (LanguageModel) not detected' : 'Gemini Nano is unavailable on this device'}
+              </h3>
+              <p class="text-xs text-slate-400">
+                ${isUnsupported
+                  ? 'Your current browser does not expose the built-in self.LanguageModel API.'
+                  : 'Chrome detected the API, but reported the model as unavailable on this hardware or profile.'}
+              </p>
+            </div>
+            <button id="recheck-btn" type="button"
+              class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 transition-colors">
+              Re-check
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800/80 space-y-1">
+              <div class="font-medium text-slate-200">1. Browser Requirement</div>
+              <p class="text-slate-400 leading-relaxed">Use <strong>Chrome 148+</strong> on desktop (Windows, macOS, Linux, or Chromebook Plus) over <code class="font-mono text-indigo-300">https://</code> or <code class="font-mono text-indigo-300">localhost</code>.</p>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800/80 space-y-1">
+              <div class="font-medium text-slate-200">2. Hardware &amp; Storage</div>
+              <p class="text-slate-400 leading-relaxed">Requires sufficient free disk space (~22 GB free recommended during download) and a supported GPU (&gt;4 GB VRAM) or CPU (&gt;16 GB RAM).</p>
+            </div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-slate-950/90 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <div class="font-mono text-slate-300 overflow-x-auto">
+              DevTools check: <span class="text-emerald-400">await LanguageModel.availability()</span>
+            </div>
+            <button id="copy-check-btn" type="button"
+              class="shrink-0 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] transition-colors">
+              Copy snippet
+            </button>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('recheck-btn')?.addEventListener('click', () => checkAvailability());
+      document.getElementById('copy-check-btn')?.addEventListener('click', () => {
+        const text = 'await LanguageModel.availability()';
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        textarea.remove();
+        showToast('Copied DevTools snippet to clipboard!', 'success');
+      });
+    }
+
+    /**
+     * Check if Chrome's built-in Prompt API is supported and available
+     */
+    async function checkAvailability() {
+      updateStatusUI('checking');
+
+      if (!('LanguageModel' in self)) {
+        updateStatusUI('unsupported');
+        renderBanner();
+        return;
+      }
+
+      try {
+        const availability = await LanguageModel.availability();
+        // Possible values: 'available', 'downloadable', 'downloading', 'unavailable'
+        if (availability === 'available') {
+          updateStatusUI('available');
+        } else if (availability === 'downloadable') {
+          updateStatusUI('downloadable');
+        } else if (availability === 'downloading') {
+          updateStatusUI('downloading');
+        } else {
+          updateStatusUI('unavailable');
+        }
+      } catch (err) {
+        console.error('Error checking LanguageModel availability:', err);
+        updateStatusUI('unavailable');
+      }
+
+      renderBanner();
+    }
+
+    /**
+     * True only where raw sampling parameters are honoured (extension contexts).
+     */
+    function samplingSupported() {
+      return 'LanguageModel' in self && typeof LanguageModel.params === 'function';
+    }
+
+    /**
+     * Create or re-create a LanguageModel session with monitor callback
+     */
+    async function loadModelSession() {
+      if (!('LanguageModel' in self)) {
+        showToast('LanguageModel API is not supported in this browser.', 'error');
+        return null;
+      }
+
+      try {
+        // Destroy existing session if present
+        if (state.session) {
+          try { state.session.destroy(); } catch (_) {}
+          state.session = null;
+        }
+
+        const options = {
+          monitor(m) {
+            m.addEventListener('downloadprogress', (e) => {
+              state.downloadProgress = e.loaded || 0;
+              if (state.status !== 'downloading') {
+                updateStatusUI('downloading', `Downloading ${Math.round(state.downloadProgress * 100)}%`);
+                renderBanner();
+              } else {
+                const pct = Math.round(state.downloadProgress * 100);
+                statusText.textContent = `Downloading ${pct}%`;
+                const bar = document.getElementById('download-progress-bar');
+                const label = document.getElementById('download-pct-label');
+                if (bar) bar.style.width = `${pct}%`;
+                if (label) label.textContent = `${pct}%`;
+              }
+            });
+          },
+        };
+        // The Prompt API takes the system prompt as the first initial prompt;
+        // a `systemPrompt` option is not part of the current API.
+        const systemText = state.systemPrompt.trim();
+        if (systemText) {
+          options.initialPrompts = [{ role: 'system', content: systemText }];
+        }
+        // temperature/topK work only where LanguageModel.params() exists
+        // (Chrome extensions); there both must be given together.
+        if (samplingSupported()) {
+          const params = await LanguageModel.params();
+          options.temperature = Number(state.temperature);
+          options.topK = params.defaultTopK;
+        }
+
+        sessionIndicator.textContent = 'Session: creating...';
+        const session = await LanguageModel.create(options);
+        state.session = session;
+        updateStatusUI('available');
+        sessionIndicator.textContent = samplingSupported()
+          ? `Session: active (temp ${state.temperature})`
+          : 'Session: active (default sampling)';
+        renderBanner();
+        showToast('Gemini Nano session ready!', 'success');
+        return session;
+      } catch (err) {
+        console.error('Failed to create LanguageModel session:', err);
+        sessionIndicator.textContent = 'Session: error';
+        showToast(err?.message || 'Could not initialize Gemini Nano session.', 'error');
+        await checkAvailability();
+        return null;
+      }
+    }
+
+    /**
+     * Safe HTML escaping + lightweight Markdown rendering (code blocks, inline code, bold)
+     */
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function renderMarkdownLite(text) {
+      if (!text) return '';
+      // Extract fenced code blocks first so we don't mangle their contents
+      const codeBlocks = [];
+      let processed = escapeHtml(text).replace(/```([\w-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+        const idx = codeBlocks.length;
+        const langLabel = lang ? `<div class="text-[10px] uppercase tracking-wider text-slate-400 px-3 py-1.5 border-b border-slate-800 bg-slate-900/90 font-mono">${lang}</div>` : '';
+        codeBlocks.push(
+          `<div class="my-2.5 rounded-xl overflow-hidden border border-slate-800 bg-slate-950">${langLabel}<pre class="p-3 overflow-x-auto text-xs font-mono text-indigo-200 leading-relaxed"><code>${code.trimEnd()}</code></pre></div>`
+        );
+        return `@@CODEBLOCK_${idx}@@`;
+      });
+
+      // Inline code
+      processed = processed.replace(/`([^`\n]+)`/g, '<code class="px-1.5 py-0.5 rounded bg-slate-800 text-indigo-300 font-mono text-[12px]">$1</code>');
+      // Bold
+      processed = processed.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold text-white">$1</strong>');
+      // Newlines
+      processed = processed.replace(/\n/g, '<br>');
+
+      // Restore fenced code blocks
+      processed = processed.replace(/@@CODEBLOCK_(\d+)@@/g, (_, idx) => codeBlocks[Number(idx)]);
+      return processed;
+    }
+
+    /**
+     * Append a message bubble to the chat UI
+     */
+    function appendMessage(role, content = '', isStreaming = false) {
+      const isUser = role === 'user';
+      const wrapper = document.createElement('div');
+      wrapper.className = `flex gap-3 ${isUser ? 'justify-end' : 'justify-start'}`;
+
+      const avatar = isUser
+        ? ''
+        : `<div class="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shrink-0 mt-0.5 shadow-md shadow-indigo-500/20">
+             <svg class="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+               <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+             </svg>
+           </div>`;
+
+      const bubble = document.createElement('div');
+      bubble.className = isUser
+        ? 'max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-tr-sm bg-indigo-600 text-white px-4 py-2.5 text-sm leading-relaxed shadow-md shadow-indigo-600/15'
+        : 'max-w-[90%] sm:max-w-[80%] rounded-2xl rounded-tl-sm bg-slate-900 border border-slate-800 text-slate-200 px-4 py-3 text-sm leading-relaxed shadow-sm';
+
+      const contentEl = document.createElement('div');
+      if (isStreaming) contentEl.classList.add('streaming-cursor');
+      contentEl.innerHTML = isUser ? escapeHtml(content).replace(/\n/g, '<br>') : renderMarkdownLite(content);
+      bubble.appendChild(contentEl);
+
+      if (!isUser) wrapper.innerHTML = avatar;
+      wrapper.appendChild(bubble);
+      messagesList.appendChild(wrapper);
+      chatContainer.scrollTo({ top: chatContainer.scrollHeight, behavior: 'smooth' });
+
+      return contentEl;
+    }
+
+    /**
+     * Send a prompt to Gemini Nano with streaming (and graceful fallback)
+     */
+    async function handleSendPrompt(promptText) {
+      const cleanPrompt = promptText.trim();
+      if (!cleanPrompt || state.isGenerating) return;
+
+      if (!('LanguageModel' in self) || state.status === 'unsupported' || state.status === 'unavailable') {
+        showToast('Chrome built-in AI is not available in this browser.', 'error');
+        return;
+      }
+
+      // Reset input UI
+      promptInput.value = '';
+      autoResizeTextarea();
+      state.isGenerating = true;
+      sendBtn.disabled = true;
+
+      // Render user bubble
+      appendMessage('user', cleanPrompt);
+
+      // Ensure session is initialized
+      if (!state.session) {
+        const created = await loadModelSession();
+        if (!created) {
+          state.isGenerating = false;
+          sendBtn.disabled = false;
+          return;
+        }
+      }
+
+      const aiContentEl = appendMessage('assistant', '', true);
+      let fullResponse = '';
+
+      try {
+        if (typeof state.session.promptStreaming === 'function') {
+          const stream = state.session.promptStreaming(cleanPrompt);
+          for await (const chunk of stream) {
+            // Handle both cumulative and delta chunk implementations gracefully
+            if (chunk.startsWith(fullResponse) && fullResponse.length > 0) {
+              fullResponse = chunk;
+            } else {
+              fullResponse += chunk;
+            }
+            aiContentEl.innerHTML = renderMarkdownLite(fullResponse);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+          }
+        } else {
+          // Graceful fallback to non-streaming prompt()
+          fullResponse = await state.session.prompt(cleanPrompt);
+          aiContentEl.innerHTML = renderMarkdownLite(fullResponse);
+        }
+      } catch (err) {
+        console.error('Generation error:', err);
+        aiContentEl.innerHTML = `<span class="text-rose-400">Error: ${escapeHtml(err?.message || 'Failed to generate response.')}</span>`;
+        showToast('Error generating response.', 'error');
+      } finally {
+        aiContentEl.classList.remove('streaming-cursor');
+        state.isGenerating = false;
+        sendBtn.disabled = false;
+        promptInput.focus();
+      }
+    }
+
+    /**
+     * Auto-resize chat textarea height
+     */
+    function autoResizeTextarea() {
+      promptInput.style.height = 'auto';
+      promptInput.style.height = Math.min(promptInput.scrollHeight, 160) + 'px';
+    }
+
+    // ==================== EVENT LISTENERS ====================
+    chatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      handleSendPrompt(promptInput.value);
+    });
+
+    promptInput.addEventListener('input', autoResizeTextarea);
+    promptInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        handleSendPrompt(promptInput.value);
+      }
+    });
+
+    // Suggestion chips
+    document.querySelectorAll('.suggestion-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const prompt = chip.getAttribute('data-prompt');
+        if (prompt) handleSendPrompt(prompt);
+      });
+    });
+
+    // Toggle settings drawer
+    toggleSettingsBtn.addEventListener('click', () => {
+      settingsPanel.classList.toggle('hidden');
+    });
+
+    // Live temperature label
+    temperatureInput.addEventListener('input', (e) => {
+      temperatureValue.textContent = Number(e.target.value).toFixed(1);
+    });
+
+    // Apply settings & recreate session
+    applySettingsBtn.addEventListener('click', async () => {
+      state.systemPrompt = systemPromptInput.value;
+      state.temperature = Number(temperatureInput.value);
+      if (state.session) {
+        try { state.session.destroy(); } catch (_) {}
+        state.session = null;
+      }
+      settingsPanel.classList.add('hidden');
+      if (state.status === 'available' || state.status === 'downloadable') {
+        await loadModelSession();
+      } else {
+        showToast('Settings saved for when the model is available.', 'info');
+      }
+    });
+
+    // Reset session & clear chat
+    resetSessionBtn.addEventListener('click', () => {
+      if (state.session) {
+        try { state.session.destroy(); } catch (_) {}
+        state.session = null;
+      }
+      messagesList.innerHTML = '';
+      sessionIndicator.textContent = 'Session: reset';
+      renderBanner();
+      showToast('Chat cleared and session destroyed.', 'info');
+    });
+
+    // ==================== INITIALIZE ON LOAD ====================
+    window.addEventListener('DOMContentLoaded', () => {
+      detectGPUInfo();
+      if (!samplingSupported()) {
+        temperatureInput.disabled = true;
+        temperatureInput.title = 'Web pages use the model\'s default sampling; temperature works only in Chrome extensions.';
+        temperatureValue.textContent = 'default';
+      }
+      checkAvailability();
+    });
+  </script>
+</body>
+</html>
