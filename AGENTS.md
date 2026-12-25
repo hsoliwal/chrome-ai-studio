@@ -57,3 +57,19 @@ Use existing M3/MOP/OpenRewrite recipes, FLLDCIM/BLLSE, CPULLM CPU/local tools, 
 
 Only current, executed, source-bound diff/lint/compile/test/contract/integration/runtime/fixed-point evidence can PASS. FAIL, HOLD, NOT_RUN and NOT_COVERED remain distinct. Diagnostic instrumentation is candidate/test-only and must not ship in product postimages without separate approval and verification. Emit a checkpoint and next bounded TODO after each pass. This rule is additive: stricter local contracts, license/provenance, security, branch protection and workspace lease rules remain controlling. Policy installation is not implementation or execution proof.
 <!-- SYNEXIA-LDD-1:end -->
+
+## Log-first defect repair (SYNEXIA-LDD-1 / SYNEXIA-MOP-STUB-LOG-FILL-1, v7)
+
+Consolidate before invention: inspect the existing owner, validated recipes, donor
+licenses and prior evidence. For bugs as well as features, documentation, enhancements
+and proposals, pin the public contract and scoped source. Recipe-scaffold missing
+call-logging stubs or test-only debug probes: WHAT, HOW, WHY, IN, OUT, EFFECTS,
+COST and EXAMPLES. Reproduce red, drill down to the first divergence, then fill/fix
+one owning method or file through its existing recipe. Remove temporary probes before
+product admission unless independently justified; retain raw red/green logs,
+source hashes, caller/callee evidence and deterministic summaries. Unresolved
+stubs HOLD; gates that did not execute remain NOT_RUN. Use CPU diagnostics, MOP/M3
+and deterministic summaries before bounded semantic inference; invoke CPULLM only
+if an actual local model runtime is available. Widen only after independent child
+gates pass. This applies to each nested project/module, preserves all stricter
+repository-local rules and licenses, and does not establish runtime qualification.
