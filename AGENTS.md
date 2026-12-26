@@ -57,3 +57,8 @@ Use existing M3/MOP/OpenRewrite recipes, FLLDCIM/BLLSE, CPULLM CPU/local tools, 
 
 Only current, executed, source-bound diff/lint/compile/test/contract/integration/runtime/fixed-point evidence can PASS. FAIL, HOLD, NOT_RUN and NOT_COVERED remain distinct. Diagnostic instrumentation is candidate/test-only and must not ship in product postimages without separate approval and verification. Emit a checkpoint and next bounded TODO after each pass. This rule is additive: stricter local contracts, license/provenance, security, branch protection and workspace lease rules remain controlling. Policy installation is not implementation or execution proof.
 <!-- SYNEXIA-LDD-1:end -->
+
+<!-- M3-DCD-LDD-1:2026-12-26 -->
+## M3-DCD-LDD-1 all-module donor-first debug-log invariant
+For bugs/docs/proposals/enhancements/refactors/tests and process changes: compare pinned qualified donors, upstream licenses and contracts first; reuse > compose > bridge > adapt > fork > implement typed residual. M3/MOP, FAQDD, SYNEXIA-LDD, CPU-first deterministic parsing/AST/index/dedup/Luhn/Sumy; bounded CpuLLM only for typed unresolved residual. Project > Module > Package > Class > Method > caller/callee/import drilldown; scaffold typed WHAT/HOW/WHY/IN/OUT/EFFECTS/COST/EXAMPLES stubs and controlled structured redacted correlation/span/contract/branch/outcome debug traces; compare good/bad path to locate first divergence. Independent diff/lint/compile/tests/runtime/privacy/license gates, NOT_RUN != PASS and logs != proof. Preserve stricter nested rules and upstream behavior. Maven-first, established-HTTP OpenAPI-first, recursive recipe improvement, source-pinned GitHub/Drive evidence deposits; no secrets or archives. Policy != runtime certification.
+<!-- /M3-DCD-LDD-1:2026-12-26 -->
