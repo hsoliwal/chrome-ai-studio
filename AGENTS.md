@@ -1,3 +1,56 @@
+# Start here: M3 and MOP in one page (owner, 2026-12-20)
+<!-- MOP-SIMPLE-CORE-PREAMBLE-2026-12-20-1 -->
+<!-- MOP-ONE-SCOPE-PER-LLM-PASS-2026-12-20-1 -->
+<!-- MOP-STUB-LOG-FILL-2026-12-20-1 -->
+<!-- MOP-LOCAL-CHROME-LLM-2026-12-20-1 -->
+<!-- MOP-EASE-RECORD-2026-12-20-1 -->
+
+Everything else in this file is detail. The work itself is one loop:
+
+1. **Pick one unit:** a file, package, module, project or recipe, at a pinned revision. One LLM
+   pass works on one unit and never edits a file outside it.
+2. **Pack it:** the unit's bytes and hashes, its parent's public contract, the rules that apply,
+   the gates, and earlier evidence for the same input.
+3. **Run one pass:** an existing recipe first, the local Chrome model next, a larger model only for
+   what is left. A model answer is only a candidate; the gates decide. New code and refactoring: a
+   recipe scaffolds stubs that log every call and state WHAT the method does, HOW, WHY, IN, OUT,
+   EFFECTS, COST and EXAMPLES; a driver runs them; each body is synthesized from that description
+   and its logged examples, one method per pass, and enters the source only through a recipe.
+4. **Gate it:** a gate that did not run, for any reason (not configured, skipped, no runner), has
+   the result NOT_RUN: never FAIL, never PASS. Other results are PASS or FAIL. Run diff, lint,
+   compile, tests, runtime, in that order, never failing fast (Maven `-fae`).
+5. **Record it:** if this input and pass were already recorded, reuse that result instead of
+   rerunning; otherwise keep the new one. Summarize a log cheapest first: compiler codes first,
+   then CAESAR goal classes, regex rules, Luhn ranking, and a model last.
+6. **Widen** to the parent unit only when every child passed.
+
+Recipes do two things to the code they read: they atomize it and patternize it. The same hand edit
+in more than two units becomes a recipe. A recipe bug is fixed in the recipe, with a JUnit that
+fails before the fix and passes after; the fixed recipe then runs on every copy of the bug, and a
+second run on its own output changes nothing.
+Agents: one session commits; each helper prepares one unit's candidate and never commits. Model
+sessions and worker threads come from the measured CPU, RAM, GPU and VRAM, never a fixed number.
+Kept easy on purpose: each way M3 was made easy for LLMs is recorded with its reason. Add to it;
+never remove without the owner's dated decision. This page stays first and under 40 lines.
+
+Full rules: owner invariants SYNEXIA-MOP-SIMPLE-CORE-1, SYNEXIA-MOP-ONE-SCOPE-PER-LLM-PASS-1,
+SYNEXIA-MOP-STUB-LOG-FILL-1 and SYNEXIA-MOP-LOCAL-CHROME-LLM-1, kept with `tools/mop/mop.py` in the
+owner's private Synexia workspace. This repository's own rules, licences and history stay in force;
+never rebase or force-push the default branch; licensing is the owner's call. Policy record only:
+not evidence that any code here has been processed or verified.
+
+## Fix bugs from the log (owner, 2026-12-25)
+<!-- MOP-LOG-FIRST-FIX-2026-12-25-1 -->
+Bugs are fixed with the same drill-down logging that scaffolds new code. Reproduce the failure
+(red) on the pinned revision in a scratch copy. Add test-only debug probes, log lines at the failing
+unit's boundaries: entry, exit, each branch, each input and output, each dependency call. Rerun
+only the failing case and summarize its log cheapest first. Fix at the first divergence, the first
+logged line that breaks the contract: in the owning recipe or unit, entering the source only
+through a recipe, with a test that fails before the fix and passes after. Keep the log and its
+summary as evidence; remove the debug-only lines before review. A log line never changes behavior.
+Unresolved stubs HOLD, never fake success. Full rule: owner invariant SYNEXIA-LDD-1,
+sections 11 and 12, kept with the invariants above.
+
 <!-- m3scale-mop-lock:begin -->
 ## M3Scale protocol for Machine-Oriented Programming
 
@@ -65,3 +118,8 @@ Use existing M3/MOP/OpenRewrite recipes, FLLDCIM/BLLSE, CPULLM CPU/local tools, 
 
 Only current, executed, source-bound diff/lint/compile/test/contract/integration/runtime/fixed-point evidence can PASS. FAIL, HOLD, NOT_RUN and NOT_COVERED remain distinct. Diagnostic instrumentation is candidate/test-only and must not ship in product postimages without separate approval and verification. Emit a checkpoint and next bounded TODO after each pass. This rule is additive: stricter local contracts, license/provenance, security, branch protection and workspace lease rules remain controlling. Policy installation is not implementation or execution proof.
 <!-- SYNEXIA-LDD-1:end -->
+
+<!-- M3-DCD-LDD-1:2026-12-26 -->
+## M3-DCD-LDD-1 all-module donor-first debug-log invariant
+For bugs/docs/proposals/enhancements/refactors/tests and process changes: compare pinned qualified donors, upstream licenses and contracts first; reuse > compose > bridge > adapt > fork > implement typed residual. M3/MOP, FAQDD, SYNEXIA-LDD, CPU-first deterministic parsing/AST/index/dedup/Luhn/Sumy; bounded CpuLLM only for typed unresolved residual. Project > Module > Package > Class > Method > caller/callee/import drilldown; scaffold typed WHAT/HOW/WHY/IN/OUT/EFFECTS/COST/EXAMPLES stubs and controlled structured redacted correlation/span/contract/branch/outcome debug traces; compare good/bad path to locate first divergence. Independent diff/lint/compile/tests/runtime/privacy/license gates, NOT_RUN != PASS and logs != proof. Preserve stricter nested rules and upstream behavior. Maven-first, established-HTTP OpenAPI-first, recursive recipe improvement, source-pinned GitHub/Drive evidence deposits; no secrets or archives. Policy != runtime certification.
+<!-- /M3-DCD-LDD-1:2026-12-26 -->
