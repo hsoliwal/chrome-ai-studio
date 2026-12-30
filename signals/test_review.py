@@ -62,15 +62,31 @@ def check_ui(page, fixture):
     page.click(".replay summary")
     page.fill("#expected", "0" * 64)
     wait_ready(page)
-    require(json.loads(download(page, "report"))["reason"] == "STALE_INPUT", "stale precedes veto")
+    stale = json.loads(download(page, "report"))
+    require(stale["reason"] == "STALE_INPUT" and stale["expectedSha256"] == "0" * 64
+            and stale["expectedSha256"] != stale["sha256"] and page.is_disabled("#ledger"), "stale evidence")
+    page.fill("#expected", "1" * 64)
+    wait_ready(page)
+    require(json.loads(download(page, "report"))["expectedSha256"] == "1" * 64, "changed replay pin")
     page.fill("#expected", FIXTURE)
     page.set_input_files("#profile", dict(name="my.json", mimeType="application/json", buffer=rules))
     wait_ready(page)
     require(download(page, "report") == report, "profile round trip")
-    page.set_input_files("#profile", dict(name="bad.json", mimeType="application/json", buffer=b'{"rule":5}'))
-    page.wait_for_selector("#notice")
+    for malformed in (b'{"rule":5}', b'\\xff',
+                      rules.replace(b'"veto": null', b'"veto":"STOP","veto":null'),
+                      rules.replace(b'"veto": null', b'"veto":"STOP","\\\\u0076eto":null')):
+        page.set_input_files("#profile", dict(name="bad.json", mimeType="application/json", buffer=malformed))
+        page.wait_for_selector("#resume")
+        require(page.is_disabled("#report") and page.is_disabled("#ledger"), "rejected rules stop export")
+        page.click("#resume")
+        wait_ready(page)
+        require(download(page, "report") == report, "explicitly resume retained rules")
+    page.set_input_files("#picker", dict(name="large", mimeType="text/plain", buffer=b"x"*(2**20+1)))
+    page.wait_for_selector("#resume")
+    require(page.is_disabled("#report") and page.is_disabled("#ledger"), "oversized batch stops export")
+    page.click("#resume")
     wait_ready(page)
-    require(download(page, "report") == report, "invalid profile refused")
+    require(download(page, "report") == report, "restore previous batch")
     page.fill("#expected", "")
     page.click("#add")
     page.wait_for_selector("#notice")
@@ -124,6 +140,41 @@ def check_ui(page, fixture):
     return ledger
 
 
+def check_exchange(page, standalone, scratch):
+    path = scratch / "saved rules.json"
+    fixture = standalone / "examples/failed-build.txt"
+
+    def java(*args):
+        return subprocess.run(["java", "@signals.args", *args], cwd=standalone, capture_output=True,
+                              check=True, timeout=30).stdout
+
+    # The browser export is read unchanged by Java, including a non-ASCII, punctuation-heavy term.
+    page.set_input_files("#picker", fixture)
+    page.fill("#veto", "Compilation failed")
+    page.get_by_label("Exact phrase 2", exact=True).fill('💡: "quoted" \\ path')
+    wait_ready(page)
+    path.write_bytes(download(page, "save"))
+    require(json.loads(java("--rules", str(path), "--", str(fixture))) == json.loads(download(page, "report")),
+            "browser profile to Java")
+    require(java("--ledger", "--rules", str(path), "--", str(fixture)) == download(page, "ledger"),
+            "browser profile ledger")
+    long_term = "x"*115 + "🔥" + "y"*137 + "Z"
+    exported = java("--export-rules", "Unresolved="+long_term, '10=a:"b"\\c', "2=abc")
+    page.set_input_files("#profile", dict(name="shared.json", mimeType="application/json", buffer=exported))
+    wait_ready(page)
+    require(json.loads(download(page, "save")) == json.loads(exported), "Java profile to browser")
+    page.click("#clear")
+    page.set_input_files("#picker", dict(name="long", mimeType="text/plain", buffer=long_term.encode()))
+    wait_ready(page)
+    page.click(".source summary")
+    require(long_term in page.locator("#list pre").inner_text(), "complete literal visible")
+    require(page.locator("#winner").inner_text() == "Unresolved"
+            and "Unresolved sources" in page.locator("#bars").inner_text(), "separate aggregate")
+    page.click("#clear")
+    page.reload()
+    wait_ready(page)
+
+
 def vectors(fixture, count):
     yield [fixture.read_text(encoding="utf-8")], DEFAULT, None, FIXTURE
     yield [B, B, D], DEFAULT, None, ""
@@ -150,6 +201,7 @@ def vectors(fixture, count):
 def parity(page, standalone, scratch, count):
     fixture = standalone / "examples/failed-build.txt"
     ledger = check_ui(page, fixture)
+    check_exchange(page, standalone, scratch)
     command = ["java", "-cp", "target/text-signals", "io.synexia.chromellm.standalone.SignalChoiceMain"]
     check = subprocess.run(command, input=ledger, cwd=standalone, capture_output=True, check=True, timeout=30)
     require(json.loads(check.stdout)["selected"] == "build", "Java reads the downloaded ledger")
@@ -173,6 +225,14 @@ def parity(page, standalone, scratch, count):
                                   check=True, timeout=75).stdout
 
         oracle = json.loads(java("--sha256", expected) if expected else java())
+        # Replay the exact same evidence through the portable profile in every case.
+        profile = scratch / "profile.json"
+        profile.write_text(json.dumps(dict(rule="unique-literal-majority-v1", pairs=pairs, veto=veto)),
+                           encoding="utf-8")
+        replay = (["--sha256", expected] if expected else []) + ["--rules", str(profile)] + args[args.index("--"):]
+        profile_result = subprocess.run(["java", "@signals.args", *replay], cwd=standalone, capture_output=True,
+                                        check=True, timeout=75)
+        require(json.loads(profile_result.stdout) == oracle, "shared profile "+str(case))
         require(json.loads(got[0]) == oracle, "report "+str(case))
         require(got[1].encode() == java("--ledger"), "ledger "+str(case))
         require(sha256(got[1].encode()).hexdigest() == oracle["sha256"], "digest "+str(case))

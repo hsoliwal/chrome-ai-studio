@@ -90,6 +90,7 @@ small{font-size:10px;letter-spacing:.5px;color:#b1c6db}
 .source p,#proof p,.source pre{font-size:13px;margin:5px 0 8px;overflow-wrap:anywhere}
 pre,code{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 ui-monospace,Consolas,monospace}
 pre{background:var(--paper);padding:9px 12px;border-radius:7px}
+#resume{margin:-6px 0 16px}
 #notice{padding:12px 15px;border-radius:10px;background:#ffeed6;color:#803a0a;margin-bottom:18px}
 footer{text-align:center;padding:30px 0}
 dialog{max-width:min(540px,94%);color:var(--dark);max-height:86vh;padding:25px}
@@ -141,6 +142,7 @@ small{display:none}
 <div class="tools"><button class="outline" id="sample">Load example</button><a class="jump" href="#result">View result ↓</a></div></div>
 <noscript>Open this file in a modern browser with JavaScript enabled.</noscript>
 <div id="notice" role="alert" hidden></div>
+<button id="resume" class="outline" hidden>Review retained inputs</button>
 <div class="grid">
 <section class="card setup">
   <div class="row"><h2>Sources</h2><div class="tools"><span id="demo" class="tag">Example</span><button id="clear">Clear files</button></div></div>
@@ -178,7 +180,7 @@ small{display:none}
   </section>
 </div>
 </div>
-<footer>Signal Review 1.0 · Apache 2.0 · No account or network needed. Files stay on this device.</footer>
+<footer>Signal Review 1.1 · Apache 2.0 · No account or network needed. Files stay on this device.</footer>
 </main>
 <dialog id="pasteBox">
   <h2>Paste a source</h2><p>Pasted text becomes a new UTF-8 source with LF line endings. Choose a file to preserve its original bytes.</p>
@@ -187,16 +189,17 @@ small{display:none}
 </dialog>
 <dialog id="guide">
   <div class="row"><h2>How it works</h2><button id="close">Close</button></div>
-  <p>Choose up to 128 files or paste a sample. Your first real input replaces the example sources. The rules stay editable. Review updates automatically.</p>
+  <p>Choose up to 128 files or paste a sample. Your first real input replaces the example sources. The rules stay editable. Review updates automatically. If a rules file or batch is rejected, correct it or explicitly review the retained inputs before exporting another result.</p>
   <p><b>One vote per distinct file.</b> Exactly one matching template casts a vote. A file with multiple matches or none stays in the total as unresolved. Copies share one vote. A hold phrase in any file stops selection.</p>
   <p><b>A strict majority is required.</b> Even if all unresolved files went against it, a candidate would still lead. This measures agreement with your phrases. Repeated claims, related files or a bad rule can still mislead you. Review never changes a file or triggers a task.</p>
   <p><b>What leaves this window?</b> You can save rules containing IDs and phrases, a report of hashes, IDs, line numbers and bounds, or the replay ledger. File names and excerpts stay in this view. Treat exports as sensitive if their contents could identify your inputs.</p>
+  <p><b>Use the same rules in Java.</b> Save rules here and give the file to the text command with <code>--rules signal-rules.json</code>. Use <code>--export-rules</code> in Java to create a file for Load rules. Treat shared phrases as private when appropriate.</p>
   <p><b>Run offline.</b> Save this entire HTML file and open it in a current browser with Web Crypto. Closing the tab discards the working set. The browser may keep downloaded files.</p>
   <button id="check" class="outline">Run offline checks</button>
   <p id="checked" role="status">Compare five built-in examples with recorded Java decisions and ledger fingerprints. Your inputs remain unchanged.</p>
   <!-- Verification insert -->
   <details><summary>Source and license</summary>
-  <p>Adapted the text policy and distance checks from TextSignalMain and SignalChoiceMain in hsoliwal/ChromeLLM, revision <code>c9a01bcefe9c69cc2968178e35e0625c3e5c164c</code>. This independent browser version uses single-line phrases and local inputs.</p>
+  <p>Adapted the text policy and distance checks from TextSignalMain and SignalChoiceMain in hsoliwal/ChromeLLM, revision <code>db82a6c4cc01a15d6b8f8b444e9e109d5c0d4aea</code>. This independent browser version uses single-line phrases and local inputs.</p>
   <p>Copyright 2026 Hitesh Soliwal and Contributors to the Synexia Project.</p>
   <pre>
                                  Apache License
@@ -448,7 +451,7 @@ function hit(text,term) {
   for (let i=0; i<index; i++) {
     if (text[i] === "\n" || (text[i] === "\r" && text[i+1] !== "\n")) line++;
   }
-  return {index,line};
+  return {index,line,end:index+term.length};
 }
 async function measure(bytes,sha,policy,{pairs,veto},file) {
   let text;
@@ -484,7 +487,10 @@ async function decide(groups,sources,ids,policySha256,expected) {
   const sha256 = await hash(ledger);
   const report = {sha256,groups:n,occurrences:sources.length,totalWeight:String(n),firstVetoLine};
   let reason, selected = null;
-  if (expected && expected !== sha256) reason = "STALE_INPUT";
+  if (expected && expected !== sha256) {
+    reason = "STALE_INPUT";
+    report.expectedSha256 = expected;
+  }
   else if (firstVetoLine) reason = "MANDATORY_HOLD";
   else {
     const distances = Array.from(votes,([id,v]) => [id,[1000*(known-v),1000*(n-v),known].map(String)]);
@@ -598,7 +604,10 @@ function displaySources(rows) {
       const marks = g.stop ? [["Hold phrase",g.stop],...g.hits] : g.hits;
       if (!g.hits.length) details.append(el("p","No template phrase found."));
       for (const [id,h] of marks) {
-        const excerpt = g.text.slice(Math.max(0,h.index-35),h.index+115);
+        let left = Math.max(0,h.index-35), right = Math.min(g.text.length,h.end+35);
+        if (left && /[\udc00-\udfff]/.test(g.text[left])) left--;
+        if (right<g.text.length && /[\udc00-\udfff]/.test(g.text[right])) right++;
+        const excerpt = g.text.slice(left,right);
         details.append(el("p",id+" · Line "+h.line),el("pre",excerpt));
       }
       details.append(el("p","File SHA-256"),el("code",g.sha));
@@ -628,7 +637,7 @@ function render(result) {
     DISTANT:"No template has a strict majority of distinct sources.",
     OVERLAP:"The distance ranges overlap.",
     MANDATORY_HOLD:"A source contains the hold phrase. Check the highlighted source.",
-    STALE_INPUT:"The ledger differs from the expected fingerprint. Check the rules, sources and copy count."
+    STALE_INPUT:"The ledger differs from the expected fingerprint. Check the rules, sources and copy count. Ledger export is paused."
   };
   if (r.selected) headline("Candidate",r.selected,votes.get(r.selected)+" of "+n+" distinct sources support this template.",false);
   else headline("Hold","Review needed",message[r.reason]);
@@ -640,7 +649,7 @@ function render(result) {
     $("bars").append(b);
   }
   for (const [id,v] of votes) bar(id,v,id===r.selected ? "win" : "");
-  bar("Unresolved",n-known,"unknown");
+  bar("Unresolved sources",n-known,"unknown");
   displaySources(rows);
   const proof = $("proof");
   if (r.bounds) {
@@ -649,9 +658,13 @@ function render(result) {
   }
   proof.append(el("p","Decision · "+r.reason),el("p","Ledger SHA-256"),el("code",r.sha256),el("p","Rules SHA-256"),el("code",r.policySha256));
   $("receipt").hidden = false;
-  $("report").disabled = $("ledger").disabled = false;
+  $("report").disabled = false;
+  $("ledger").disabled = r.reason === "STALE_INPUT";
+  if (r.expectedSha256) proof.append(el("p","Expected ledger SHA-256"),el("code",r.expectedSha256));
   latest = result;
 }
+// A rejected batch invalidates pending work as well as any previous result.
+const refused = new Map();
 function refresh() {
   const token = ++sequence;
   clearTimeout(timer);
@@ -665,6 +678,11 @@ function refresh() {
   $("clear").disabled = !inputs.length;
   $("count").textContent = unit(inputs.length,"source")+(example ? " · Your first file or paste replaces this example." : " · Copies count once.");
   displaySources();
+  $("resume").hidden = !refused.size || loading;
+  if (refused.size && !loading) {
+    notice([...refused.values()].join(" ")+" Correct the rejected input or choose Review retained inputs.");
+    return headline("Hold","Input rejected","Only previously accepted inputs are shown. Exports are paused.");
+  }
   if (loading) return headline("Pending","Loading rules","Waiting for the selected rules file.");
   if (!inputs.length) return headline("Ready","Add sources","Choose text files, paste text or load the example.",false);
   headline("Pending","Comparing…","Reading local sources.",false);
@@ -684,7 +702,12 @@ function append(files) {
   if (!files.length) return;
   const next = example ? [...files] : [...inputs,...files];
   try { limits(next); }
-  catch(e) { showError(e); $("notice").textContent += " Nothing was added. The previous sources remain selected."; return; }
+  catch(e) {
+    refused.set("files",e.message+" The new batch was skipped.");
+    refresh();
+    return;
+  }
+  refused.delete("files");
   inputs = next;
   example = false;
   refresh();
@@ -698,6 +721,7 @@ function download(name,data,type) {
   setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 function sample() {
+  refused.clear();
   const items = [
     ["compile.log","Checking local project\nBUILD FAILURE\nCompilation failed in the example module.\n"],
     ["checks.txt","Run 2\nBUILD FAILURE"],
@@ -717,7 +741,8 @@ $("add").onclick = ()=>{ addRow(); $("rules").lastChild.firstChild.focus(); refr
 $("sample").onclick = ()=>{
   if (confirm("Replace current rules, sources and any expected fingerprint with the example?")) sample();
 };
-$("clear").onclick = ()=>{ inputs=[]; example=false; refresh(); };
+$("clear").onclick = ()=>{ inputs=[]; example=false; refused.delete("files"); refresh(); };
+$("resume").onclick = ()=>{ refused.clear(); refresh(); };
 $("browse").onclick = ()=>$("picker").click();
 $("picker").onchange = e=>{ append(e.target.files); e.target.value=""; };
 document.ondragover = e=>e.preventDefault();
@@ -736,7 +761,7 @@ $("confirm").onclick = ()=>{
 $("help").onclick = ()=>$("guide").showModal();
 $("close").onclick = ()=>$("guide").close();
 $("report").onclick = ()=>{ if (latest) download("signal-report.json",json(latest.report)+"\n","application/json"); };
-$("ledger").onclick = ()=>{ if (latest) download("signal-ledger.jsonl",latest.ledger,"application/x-ndjson"); };
+$("ledger").onclick = ()=>{ if (latest && !latest.report.expectedSha256) download("signal-ledger.jsonl",latest.ledger,"application/x-ndjson"); };
 $("save").onclick = ()=>{
   try {
     const {pairs,veto} = readRules();
@@ -755,7 +780,17 @@ $("profile").onchange = async e=>{
   let error;
   try {
     check(file.size<=65536,"Choose a rules file up to 64 KiB.");
-    const data = JSON.parse(decode(await file.arrayBuffer()));
+    const raw = decode(await file.arrayBuffer());
+    const data = JSON.parse(raw);
+    // Exactly one object with three members. Nested values can only be arrays, strings or null.
+    // Count separators before relying on the last-key-wins object returned by JSON.parse.
+    let quoted = false, members = 0;
+    for (let i=0; i<raw.length; i++) {
+      if (quoted && raw[i] === "\\") i++;
+      else if (raw[i] === '"') quoted = !quoted;
+      else if (!quoted && raw[i] === ":") members++;
+    }
+    check(members===3,"Each rule field must occur exactly once.");
     check(data && data.rule===rule && Object.keys(data).sort().join(",")==="pairs,rule,veto","Select a saved Signal Review rules file.");
     const {pairs,veto} = validate(data.pairs,data.veto);
     setRules(pairs,veto);
@@ -764,8 +799,9 @@ $("profile").onchange = async e=>{
     loading = false;
     controls.forEach(node=>node.disabled=false);
     adjust();
+    if (error) refused.set("rules",error+" Existing rules are unchanged.");
+    else refused.delete("rules");
     refresh();
-    if (error) notice(error+" Existing rules are unchanged.");
   }
 };
 sample();
